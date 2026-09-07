@@ -1,29 +1,29 @@
 """Yahoo Finance uzerinden guvenli piyasa verisi servisi."""
-from dataclasses import dataclass
 from typing import Any
 
+import certifi
 import pandas as pd
 import yfinance as yf
+from curl_cffi import requests
 from yfinance import EquityQuery
 
 
-@dataclass
-class MarketDataError:
-    message: str
-
-
 class MarketDataService:
+    def __init__(self):
+        self.session = requests.Session(impersonate="chrome")
+        self.session.verify = certifi.where()
+
     def screener_quotes(self, market: str) -> list[dict[str, Any]]:
         """Yahoo Finance tarayıcısından piyasanın güncel hisse listesini getirir."""
         exchanges = ["IST"] if market == "BIST" else ["NMS", "NYQ", "ASE"]
         query = EquityQuery("is-in", ["exchange", *exchanges])
         try:
-            first = yf.screen(query, offset=0, count=250, sortField="intradaymarketcap", sortAsc=False)
+            first = yf.screen(query, offset=0, count=250, sortField="intradaymarketcap", sortAsc=False, session=self.session)
             total = int(first.get("total", 0))
             quotes = list(first.get("quotes", []))
             offset = len(quotes)
             while offset < total and quotes:
-                page = yf.screen(query, offset=offset, count=250, sortField="intradaymarketcap", sortAsc=False)
+                page = yf.screen(query, offset=offset, count=250, sortField="intradaymarketcap", sortAsc=False, session=self.session)
                 page_quotes = page.get("quotes", [])
                 quotes.extend(page_quotes)
                 offset += len(page_quotes)
@@ -48,7 +48,7 @@ class MarketDataService:
         if not symbol:
             raise ValueError("Hisse sembolu bos olamaz.")
         try:
-            data = yf.download(symbol, period=period, interval=interval, progress=False, auto_adjust=False)
+            data = yf.download(symbol, period=period, interval=interval, progress=False, auto_adjust=False, session=self.session)
             if data.empty:
                 raise ValueError(f"{symbol} icin veri bulunamadi.")
             if isinstance(data.columns, pd.MultiIndex):
@@ -59,7 +59,7 @@ class MarketDataService:
 
     def quote(self, symbol: str) -> dict[str, Any]:
         try:
-            ticker = yf.Ticker(symbol.strip().upper())
+            ticker = yf.Ticker(symbol.strip().upper(), session=self.session)
             info = ticker.fast_info
             history = ticker.history(period="2d", interval="1d")
             if history.empty:
@@ -79,7 +79,7 @@ class MarketDataService:
     def dividend_info(self, symbol: str) -> dict[str, Any]:
         """Son 12 aydaki gerçek ödemelerden hisse başı temettüyü hesaplar."""
         try:
-            ticker = yf.Ticker(symbol.strip().upper())
+            ticker = yf.Ticker(symbol.strip().upper(), session=self.session)
             dividends = ticker.dividends
             if dividends.empty:
                 return {"annual_per_share": 0.0, "payment_count": 0}
@@ -94,7 +94,7 @@ class MarketDataService:
 
     def fundamentals(self, symbol: str) -> dict[str, Any]:
         try:
-            info = yf.Ticker(symbol.strip().upper()).info
+            info = yf.Ticker(symbol.strip().upper(), session=self.session).info
             keys = ["longName", "sector", "marketCap", "trailingPE", "forwardPE", "dividendYield", "profitMargins", "returnOnEquity"]
             return {key: info.get(key) for key in keys}
         except Exception as exc:
@@ -102,7 +102,7 @@ class MarketDataService:
 
     def financial_tables(self, symbol: str) -> dict[str, pd.DataFrame]:
         try:
-            ticker = yf.Ticker(symbol.strip().upper())
+            ticker = yf.Ticker(symbol.strip().upper(), session=self.session)
             return {"Gelir Tablosu": ticker.financials, "Bilanço": ticker.balance_sheet, "Nakit Akışı": ticker.cashflow}
         except Exception as exc:
             raise RuntimeError(f"Finansal tablolar alinamadi: {exc}") from exc
@@ -111,7 +111,7 @@ class MarketDataService:
         rows: list[dict[str, Any]] = []
         for symbol in symbols:
             try:
-                ticker = yf.Ticker(symbol)
+                ticker = yf.Ticker(symbol, session=self.session)
                 dividends = ticker.dividends
                 cutoff = pd.Timestamp.now(tz=dividends.index.tz) - pd.Timedelta(days=370) if getattr(dividends.index, "tz", None) else pd.Timestamp.now() - pd.Timedelta(days=370)
                 recent = dividends[dividends.index >= cutoff]

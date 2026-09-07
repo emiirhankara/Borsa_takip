@@ -128,6 +128,12 @@ class MainWindow(QMainWindow):
         indicator_layout.addWidget(QLabel("RSI(14)"))
         indicator_layout.addWidget(self.rsi_label)
         indicator_layout.addWidget(QLabel("MACD"))
+        self.error_label = QLabel()
+        self.error_label.setWordWrap(True)
+        self.error_label.setMaximumHeight(44)
+        self.error_label.setStyleSheet("color: #ffb4ab; background: #3a1d24; padding: 6px; border-radius: 4px;")
+        self.error_label.hide()
+        center_layout.addWidget(self.error_label)
         indicator_layout.addWidget(self.macd_label)
         indicator_layout.addWidget(QLabel("SMA20 / SMA50"))
         indicator_layout.addWidget(self.sma_label)
@@ -374,6 +380,8 @@ class MainWindow(QMainWindow):
 
     def _show_error(self, message):
         self.status.setText("Veri alınamadı")
+        self.error_label.setText(f"Veri alınamadı: {message}")
+        self.error_label.show()
         self.quote_label.setText(f"<span style='color:#ed6a5a'>Veri alınamadı:</span> {message}")
 
     def closeEvent(self, event):
